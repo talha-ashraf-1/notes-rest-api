@@ -1,6 +1,6 @@
 # 📝 Notes REST API
 
-A simple RESTful API for managing notes, built with **Node.js** and **Express**. Supports full CRUD (Create, Read, Update, Delete) with in-memory storage.
+A simple RESTful API for managing notes, built with **Node.js**, **Express**, and **Prisma ORM** connected to a **Neon Postgres** database. Supports full CRUD (Create, Read, Update, Delete) with persistent storage.
 
 ## Features
 
@@ -12,18 +12,35 @@ A simple RESTful API for managing notes, built with **Node.js** and **Express**.
 - ✅ Input validation (missing fields, invalid IDs)
 - 🔁 Consistent JSON response shape across every endpoint
 - 🚫 404 handler for unknown routes
+- 🗄️ Persistent storage via Prisma + Neon Postgres (serverless)
 
 ## Prerequisites
 
 - [Node.js](https://nodejs.org/) v18 or higher
 - npm
+- A [Neon](https://neon.tech) Postgres database (free tier works fine)
 
 ## Installation
 
 ```bash
 git clone https://github.com/talha-ashraf-1/notes-rest-api.git
 cd notes-rest-api
-npm install express
+npm install
+```
+
+### Environment setup
+
+Create a `.env` file in the project root with your Neon connection string:
+
+> Use the **direct** (non-pooler) connection string — required for running migrations.
+
+### Database setup
+
+Generate the Prisma Client and run migrations:
+
+```bash
+npx prisma generate
+npx prisma migrate dev
 ```
 
 ## Usage
@@ -31,22 +48,25 @@ npm install express
 Start the server:
 
 ```bash
-node index.js
+npx tsx index.js
 ```
+
 
 The server runs on:
-
-```
-http://localhost:3000
-```
+http://localhost:3000/
 
 ## Project Structure
 
 ```
 notes-rest-api/
-├── index.js              # App entry point, server setup, middleware
+├── index.js
+├── prisma.js
+├── prisma.config.ts
+├── prisma/
+│   ├── schema.prisma
+│   └── migrations/
 ├── routes/
-│   └── notes.js          # All /notes CRUD routes
+│   └── notes.js
 └── README.md
 ```
 
@@ -64,9 +84,7 @@ All responses follow this shape:
 
 ### Get all notes
 
-```
 GET /notes
-```
 
 **Response — 200**
 ```json
@@ -81,10 +99,7 @@ GET /notes
 ```
 
 ### Get a single note
-
-```
 GET /notes/:id
-```
 
 | Response | Status |
 |---|---|
@@ -93,10 +108,7 @@ GET /notes/:id
 | No note with that ID | `404` |
 
 ### Create a note
-
-```
 POST /notes
-```
 
 **Body**
 ```json
@@ -112,10 +124,7 @@ POST /notes
 | Missing `title` or `content` | `400` |
 
 ### Update a note
-
-```
 PUT /notes/:id
-```
 
 **Body** *(either field is optional — only provided fields are updated)*
 ```json
@@ -132,10 +141,7 @@ PUT /notes/:id
 | No note with that ID | `404` |
 
 ### Delete a note
-
-```
 DELETE /notes/:id
-```
 
 | Response | Status |
 |---|---|
@@ -147,34 +153,37 @@ DELETE /notes/:id
 
 ```bash
 # Get all notes
-curl http://localhost:3000/notes
+curl http://localhost:3000/notes | jq
 
 # Get a single note
-curl http://localhost:3000/notes/1
+curl http://localhost:3000/notes/1 | jq
 
 # Create a note
 curl -X POST http://localhost:3000/notes \
   -H "Content-Type: application/json" \
-  -d '{"title":"Groceries","content":"Milk, eggs"}'
+  -d '{"title":"Groceries","content":"Milk, eggs"}' | jq
 
 # Update a note
 curl -X PUT http://localhost:3000/notes/1 \
   -H "Content-Type: application/json" \
-  -d '{"title":"Updated title"}'
+  -d '{"title":"Updated title"}' | jq
 
 # Delete a note
-curl -X DELETE http://localhost:3000/notes/1
+curl -X DELETE http://localhost:3000/notes/1 | jq
 ```
 
 ## Notes
 
-- Data is stored **in memory** — it resets every time the server restarts. Persistent storage (a real database) is planned for a future iteration.
-- Built with plain JavaScript; a TypeScript conversion is in progress.
+- Data is stored persistently in a **Neon Postgres** database via **Prisma ORM**.
+- Uses Prisma's `driver adapter` pattern (`@prisma/adapter-pg`) for connecting to Postgres.
+- Built with plain JavaScript, run through `tsx` to resolve the TypeScript-generated Prisma Client.
 
 ## Built With
 
 - [Node.js](https://nodejs.org/)
 - [Express](https://expressjs.com/)
+- [Prisma ORM](https://www.prisma.io/)
+- [Neon](https://neon.tech) (Serverless Postgres)
 
 ## Author
 
