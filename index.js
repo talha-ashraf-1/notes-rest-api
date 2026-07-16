@@ -1,7 +1,8 @@
 import express from "express";
-const app = express();
+import notesRoute from "./routes/notes.js";
+import { prisma } from "./prisma.js";
 
-import notesRoute from "./routes/notes.js"
+const app = express();
 
 app.use(express.json());
 app.get("/", (req, res) => {

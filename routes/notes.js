@@ -1,20 +1,12 @@
 import express from "express";
+import { prisma } from "../prisma.js";
+
 const router = express.Router();
 
-let notes = [{
-    id: 1,
-    title: `9Th Dimention`,
-    content: `A level that contains all possible universes with all possible laws of physics and all possible histories`
-    },{
-        id: 2,
-        title: `7Th Dimention`,
-        content: `A collection of universes that began with different initial conditions altogether`
-    }
-]
-
-let nextid = 3;
-
-router.get("/", (req, res) => {
+router.get("/", async(req, res) => {
+    const notes = await prisma.notes.findMany({
+        orderBy: {id: "asc"}
+    });
     if(notes.length === 0){
         res.status(200).json({
             success: false,
@@ -29,7 +21,7 @@ router.get("/", (req, res) => {
         });
     }
 });
-router.get("/:id", (req, res) => {
+router.get("/:id", async(req, res) => {
     const Id = Number(req.params.id);
     if(isNaN(Id)){
         return res.status(400).json({
@@ -38,7 +30,9 @@ router.get("/:id", (req, res) => {
             data: []
         });
     }
-    const note = notes.find(n => n.id === Id);
+    const note = await prisma.notes.findUnique({
+        where: {id: Id}
+    });
     if(!note){
         return res.status(404).json({
             success: false,
@@ -53,7 +47,7 @@ router.get("/:id", (req, res) => {
         });
     }
 });
-router.post("/", (req, res) => {
+router.post("/", async(req, res) => {
     const {title, content} = req.body;
     if(!title){
         return res.status(400).json({
@@ -61,77 +55,58 @@ router.post("/", (req, res) => {
             message: `Title Is Missing !~!`,
             data: []
         });
-    } else if(!content){
+    }
+    if(!content){
         return res.status(400).json({
             success: false,
             message: `Content Is Missing !~!`,
             data: []
         });
-    } else {
-        const newNote = {
-            id: nextid++,
-            title: title,
-            content: content
-        }
-        notes.push(newNote);
-        res.status(201).json({
-            success: true,
-            message: `Note created with ID ${newNote.id}`,
-            data: newNote
-        });
     }
+    const newNote = await prisma.notes.create({
+        data: {title, content}
+    });
+    return res.status(201).json({
+        success: true,
+        message: `Note created with ID ${newNote.id}`,
+        data: newNote
+    });
 });
-router.put("/:id", (req, res) => {
+router.put("/:id", async(req, res) => {
     const target = Number(req.params.id);
     if (isNaN(target)) {
         return res.status(400).json({
             success: false,
             message: "Invalid ID"
-        });
-    }
-    const note = notes.find(n => n.id === target);
-    if(!note){
-        return res.status(404).json({
-            success: false,
-            message: `Corresponding Note Not Found !~!`,
-            data: []
         });
     }
     const {title, content} = req.body;
-    // if(!title){
-    //     return res.status(400).json({
-    //         success: false,
-    //         message: `Title Is Missing !~!`,
-    //         data: []
-    //     });
-    // }
-    // if(!content){
-    //     return res.status(400).json({
-    //         success: false,
-    //         message: `Content Missing`,
-    //         data: []
-    //     })
-    // }
+    const updated = {}
     if(title){
-        note.title = title;
+        updated.title = title;
     }
     if(content){
-        note.content = content;
+        updated.content = content;
     }
-    res.status(200).json({
-        success: true,
-        message: `Note Updated`,
-        data: note
-    });
+    try {
+        const note = await prisma.notes.update({
+            where: {id: target},
+            data: updated
+        });
+        return res.status(200).json({
+            success: true,
+            message: `Note Updated`,
+            data: note
+        });
+    } catch (err) {
+        return res.status(404).json({
+            success: false,
+            message: "Note Corresponding to given ID Not Found",
+            data: []
+        });
+    }
 });
-router.delete("/:id", (req, res) => {
-    // if(notes.length === 0){
-    //     return res.status(404).json({
-    //         success: false,
-    //         message: `No Note Found`,
-    //         data: []
-    //     });
-    // }
+router.delete("/:id", async(req, res) => {
     const target = Number(req.params.id);
     if (isNaN(target)) {
         return res.status(400).json({
@@ -139,26 +114,22 @@ router.delete("/:id", (req, res) => {
             message: "Invalid ID"
         });
     }
-    const index = notes.findIndex( n => n.id === target);
-    if(index === -1){
+    try {
+        const note = await prisma.notes.delete({
+            where: {id: target}
+        });
+        return res.status(200).json({
+            success: true,
+            message: `Following Note Deleted .... `,
+            data: note
+        });
+    } catch (err) {
         return res.status(404).json({
             success: false,
-            message: `Target Note Not Found`,
+            message: "Note Corresponding To Given Id Not Found !~! ",
             data: []
         });
     }
-    const [note] = notes.splice(index, 1);
-    // return res.status(200).json({
-    //     success: true,
-    //     message: `Note Deleted, Updated Array ..... `,
-    //     data: notes
-    // });
-
-    return res.status(200).json({
-        success: true,
-        message: `Following Note Deleted .... `,
-        data: note
-    });
 });
 
 export default router;
