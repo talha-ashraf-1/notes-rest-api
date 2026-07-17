@@ -17,3 +17,10 @@ model notes{
   title String
   content String
 }
+
+model user{
+  id Int @id @default(autoincrement())
+  username String @unique
+  password String
+  email String? @unique
+}

@@ -1,5 +1,6 @@
 import express from "express";
 import notesRoute from "./routes/notes.js";
+import authRoutes from "./auth/route.js";
 import { prisma } from "./prisma.js";
 
 const app = express();
@@ -8,6 +9,7 @@ app.use(express.json());
 app.get("/", (req, res) => {
     res.json({message: "Welcome To Home Page"});
 });
+app.use("/auth", authRoutes);
 app.use("/notes", notesRoute);
 app.use((req, res) => {
     res.status(404).json({
