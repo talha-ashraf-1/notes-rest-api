@@ -1,6 +1,7 @@
 import express from "express"
 import bcrypt from "bcrypt"
 import { prisma } from "../prisma.js";
+import jwt from "jsonwebtoken";
 
 const router = express.Router();
 
@@ -54,7 +55,50 @@ router.post("/signUp", async(req, res) => {
 });
 
 router.post("/login", async(req, res) => {
-    
+    const {username, password, email} = req.body;
+    if(!username && !email){
+        return res.status(400).json({      // 400 represent Bad Request( Missing Parameters)
+            success: false,
+            message: "UserName Or Email Required",
+            data: []
+        });
+    } if(!password){
+        return res.status(400).json({
+            success: false,
+            message: "Password Required",
+            data: []
+        });
+    }
+    const user = await prisma.user.findFirst({
+        where: {
+            OR: [ {username}, {email} ]
+        }
+    });
+    if(!user){
+        return res.status(401).json({      // 401 represent un-authorized access
+            success: false,
+            message: "Invalid UserName, Email Or Password",
+            data: []
+        });
+    }
+    const isPasswordValid = await bcrypt.compare(password, user.password);
+    if(!isPasswordValid){
+        return res.status(401).json({
+            success: false,
+            message: "Invalid UserName, Email Or Password",
+            data: []
+        });
+    }
+    const token = jwt.sign(
+        { userId: user.id, username: user.username },
+        process.env.JWT_SECRET,
+        {expiresIn: "1m"}
+    );
+    return res.status(200).json({
+        success: true,
+        message: "Login SuccessFull",
+        data: {token}
+    });
 });
 
 router.post("/logout", async(req, res) => {
