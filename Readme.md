@@ -13,6 +13,8 @@ A simple RESTful API for managing notes, built with **Node.js**, **Express**, an
 - 🔁 Consistent JSON response shape across every endpoint
 - 🚫 404 handler for unknown routes
 - 🗄️ Persistent storage via Prisma + Neon Postgres (serverless)
+- 🔐 User signup with bcrypt password hashing
+- 🔑 JWT-based login (via username or email)
 
 ## Prerequisites
 
@@ -60,6 +62,8 @@ http://localhost:3000/
 ```
 notes-rest-api/
 ├── index.js
+├── auth/
+    ├── route.js
 ├── prisma.js
 ├── prisma.config.ts
 ├── prisma/
@@ -171,6 +175,43 @@ curl -X PUT http://localhost:3000/notes/1 \
 # Delete a note
 curl -X DELETE http://localhost:3000/notes/1 | jq
 ```
+
+### Sign up
+
+POST /auth/signUp
+
+**Body**
+```json
+{
+  "username": "talha",
+  "email": "talha@example.com",
+  "password": "yourpassword"
+}
+```
+
+| Response | Status |
+|---|---|
+| User created | `201` |
+| Missing `username`, `email`, or `password` | `400` |
+| Username or email already exists | `409` |
+
+### Login
+
+POST /auth/login
+
+**Body** *(login with either `username` or `email`, plus `password`)*
+```json
+{
+  "username": "talha",
+  "password": "yourpassword"
+}
+```
+
+| Response | Status |
+|---|---|
+| Login successful, returns JWT token | `200` |
+| Missing username/email or password | `400` |
+| Invalid credentials | `401` |
 
 ## Notes
 
