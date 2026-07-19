@@ -15,6 +15,9 @@ A simple RESTful API for managing notes, built with **Node.js**, **Express**, an
 - 🗄️ Persistent storage via Prisma + Neon Postgres (serverless)
 - 🔐 User signup with bcrypt password hashing
 - 🔑 JWT-based login (via username or email)
+- 🔄 Refresh token rotation (access token 15m, refresh token 7d)
+- 🛡️ Auth middleware protecting all /notes routes
+- 🚪 Logout invalidates the stored refresh token
 
 ## Prerequisites
 
@@ -64,6 +67,8 @@ notes-rest-api/
 ├── index.js
 ├── auth/
     ├── route.js
+├── middleware/
+    ├── auth.js
 ├── prisma.js
 ├── prisma.config.ts
 ├── prisma/
@@ -85,6 +90,8 @@ All responses follow this shape:
   "data": { }
 }
 ```
+
+> ⚠️ All `/notes` routes require `Authorization: Bearer <accessToken>` — requests without a valid token return `401`.
 
 ### Get all notes
 
@@ -157,23 +164,23 @@ DELETE /notes/:id
 
 ```bash
 # Get all notes
-curl http://localhost:3000/notes | jq
+curl http://localhost:3000/notes -H "Authorization: Bearer YOUR_ACCESS_TOKEN" | jq
 
 # Get a single note
-curl http://localhost:3000/notes/1 | jq
+curl http://localhost:3000/notes/1 -H "Authorization: Bearer YOUR_ACCESS_TOKEN" | jq
 
 # Create a note
-curl -X POST http://localhost:3000/notes \
-  -H "Content-Type: application/json" \
+curl -X POST http://localhost:3000/notes -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+  -H "Content-Type: application/json"
   -d '{"title":"Groceries","content":"Milk, eggs"}' | jq
 
 # Update a note
-curl -X PUT http://localhost:3000/notes/1 \
-  -H "Content-Type: application/json" \
+curl -X PUT http://localhost:3000/notes/1 -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+  -H "Content-Type: application/json" 
   -d '{"title":"Updated title"}' | jq
 
 # Delete a note
-curl -X DELETE http://localhost:3000/notes/1 | jq
+curl -X DELETE http://localhost:3000/notes/1 -H "Authorization: Bearer YOUR_ACCESS_TOKEN" | jq
 ```
 
 ### Sign up
@@ -207,11 +214,46 @@ POST /auth/login
 }
 ```
 
+**Response — 200**
+```json
+{
+  "success": true,
+  "message": "Login SuccessFull",
+  "data": {
+    "accessToken": "...",
+    "refreshToken": "..."
+  }
+}
+```
+
 | Response | Status |
 |---|---|
-| Login successful, returns JWT token | `200` |
+| Login successful, returns access + refresh tokens | `200` |
 | Missing username/email or password | `400` |
 | Invalid credentials | `401` |
+
+### Refresh token
+
+POST /auth/refresh
+
+**Body**
+```json
+{ "refreshToken": "your_refresh_token" }
+```
+
+| Response | Status |
+|---|---|
+| New access + refresh token pair issued | `200` |
+| Missing refresh token | `401` |
+| Invalid, expired, or already-rotated refresh token | `403` |
+
+### Logout
+
+POST /auth/logout
+
+| Response | Status |
+|---|---|
+| Logged out, refresh token nulled in DB | `200` |
 
 ## Notes
 
