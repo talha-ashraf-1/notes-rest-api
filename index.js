@@ -1,6 +1,7 @@
 import express from "express";
 import notesRoute from "./routes/notes.js";
 import authRoutes from "./auth/route.js";
+import { authMiddleware } from "./middleware/auth.js";
 import { prisma } from "./prisma.js";
 
 const app = express();
@@ -10,7 +11,7 @@ app.get("/", (req, res) => {
     res.json({message: "Welcome To Home Page"});
 });
 app.use("/auth", authRoutes);
-app.use("/notes", notesRoute);
+app.use("/notes", authMiddleware, notesRoute);
 app.use((req, res) => {
     res.status(404).json({
         success: false,

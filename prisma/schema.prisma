@@ -23,4 +23,6 @@ model user{
   username String @unique
   password String
   email String? @unique
+  refreshToken String?
+  createdAt DateTime @default(now())
 }

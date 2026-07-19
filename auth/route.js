@@ -2,8 +2,26 @@ import express from "express"
 import bcrypt from "bcrypt"
 import { prisma } from "../prisma.js";
 import jwt from "jsonwebtoken";
+import { authMiddleware } from "../middleware/auth.js";
 
 const router = express.Router();
+
+function generateAccessToken(user){
+    return jwt.sign(
+        {userId: user.id, username: user.username},
+        process.env.JWT_ACCESS_SECRET,
+        { expiresIn: "15m" }
+    );
+}
+
+function generateRefreshToken(user){
+    return jwt.sign(
+        {userId: user.id},
+        process.env.JWT_REFRESH_SECRET,
+        { expiresIn: "7d" }
+    );
+}
+
 
 router.post("/signUp", async(req, res) => {
     const {username, email, password} = req.body;
@@ -89,20 +107,83 @@ router.post("/login", async(req, res) => {
             data: []
         });
     }
-    const token = jwt.sign(
-        { userId: user.id, username: user.username },
-        process.env.JWT_SECRET,
-        {expiresIn: "1m"}
-    );
+
+    const accessToken = generateAccessToken(user);
+    const refreshToken = generateRefreshToken(user);
+
+    await prisma.user.update({
+        where: {id: user.id},
+        data: {refreshToken}
+    });
+
     return res.status(200).json({
         success: true,
         message: "Login SuccessFull",
-        data: {token}
+        data: {accessToken, refreshToken}
     });
 });
 
-router.post("/logout", async(req, res) => {
-    
+router.post("/refresh", async(req, res) => {
+    const {refreshToken} = req.body;
+    if(!refreshToken){
+        return res.status(401).json({
+            success: false,
+            message: "Refresh Token Required",
+            data: []
+        });
+    }
+    let decode;
+    try {
+        decode = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
+    } catch (err) {
+        return res.status(403).json({
+            success: false,
+            message: "Invalid Or Expired Refresh Token",
+            data: []
+        });
+    }
+    const user = await prisma.user.findUnique({
+        where: {id: decode.userId}
+    });
+    if(!user || user.refreshToken !== refreshToken){
+        return res.status(403).json({
+            success: false,
+            message: "Refresh Token Not Recognized",
+            data: []
+        });
+    }
+    const newAccessToken = generateAccessToken(user);
+    const newRefreshToken = generateRefreshToken(user);
+
+    await prisma.user.update({
+        where: {id: user.id},
+        data: {refreshToken: newRefreshToken}
+    });
+    return res.status(200).json({
+        success: true,
+        message: "Token Refreshed",
+        data: { accessToken: newAccessToken, refreshToken: newRefreshToken }
+    });
+});
+
+router.post("/logout", authMiddleware, async(req, res) => {
+    try{
+        await prisma.user.update({
+            where: {id: req.user.userId},
+            data: {refreshToken: null}
+        });
+        return res.status(200).json({
+            success: true,
+            message: "Logged out SuccessFully",
+            data: []
+        });
+    } catch (error){
+        return res.status(500).json({
+            success: false,
+            message: error.message,
+            data: []
+        });
+    }
 });
 
 export default router;
