@@ -1,10 +1,17 @@
 import express from "express";
 import { prisma } from "../prisma.js";
+import { roleBasedAccess } from "../middleware/roleBasedAccess.js";
 
 const router = express.Router();
 
 router.get("/", async(req, res) => {
     const notes = await prisma.notes.findMany({
+        where: {
+            OR: [
+                {userId: req.user.userId},
+                {isPublic: true}
+            ]
+        },
         orderBy: {id: "asc"}
     });
     if(notes.length === 0){
@@ -21,6 +28,14 @@ router.get("/", async(req, res) => {
         });
     }
 });
+router.get("/all", roleBasedAccess("admin"), async(req, res) => {
+    const notes = await prisma.notes.findMany({ orderBy: {id: "asc"} });
+    return res.status(200).json({
+        success: true,
+        message: "All notes (admin)",
+        data: notes
+    });
+});
 router.get("/:id", async(req, res) => {
     const Id = Number(req.params.id);
     if(isNaN(Id)){
@@ -33,22 +48,23 @@ router.get("/:id", async(req, res) => {
     const note = await prisma.notes.findUnique({
         where: {id: Id}
     });
-    if(!note){
+    const isOwner = note && note.userId === req.user.userId;
+    const isAdmin = req.user.role === "admin";
+    if(!note || (!isAdmin  &&  !isOwner  &&  !note.isPublic)){
         return res.status(404).json({
             success: false,
             message: `Note corresponding to give ID Not Found`,
             data: []
         });
-    } else {
-        res.status(200).json({
-            success: true,
-            message: `Here is note corresponding to given ID`,
-            data: note
-        });
     }
+    res.status(200).json({
+        success: true,
+        message: `Here is note corresponding to given ID`,
+        data: note
+    });
 });
 router.post("/", async(req, res) => {
-    const {title, content} = req.body;
+    const {title, content, isPublic} = req.body;
     if(!title){
         return res.status(400).json({
             success: false,
@@ -64,7 +80,12 @@ router.post("/", async(req, res) => {
         });
     }
     const newNote = await prisma.notes.create({
-        data: {title, content}
+        data: {
+            title, 
+            content, 
+            userId: req.user.userId,
+            isPublic: typeof isPublic === "boolean" ? isPublic: false
+        }
     });
     return res.status(201).json({
         success: true,
@@ -80,7 +101,19 @@ router.put("/:id", async(req, res) => {
             message: "Invalid ID"
         });
     }
-    const {title, content} = req.body;
+    const existing = await prisma.notes.findUnique({
+        where: {id: target}
+    });
+    const isOwner = existing && existing.userId === req.user.userId;
+    const isAdmin = req.user.role === "admin";
+    if(!existing || (!isAdmin && !isOwner)){
+        return res.status(404).json({
+            success: false,
+            message: "Notes Corresponding To Given Id Not Found",
+            data: []
+        });
+    }
+    const {title, content, isPublic} = req.body;
     const updated = {}
     if(title){
         updated.title = title;
@@ -88,23 +121,18 @@ router.put("/:id", async(req, res) => {
     if(content){
         updated.content = content;
     }
-    try {
-        const note = await prisma.notes.update({
-            where: {id: target},
-            data: updated
-        });
-        return res.status(200).json({
-            success: true,
-            message: `Note Updated`,
-            data: note
-        });
-    } catch (err) {
-        return res.status(404).json({
-            success: false,
-            message: "Note Corresponding to given ID Not Found",
-            data: []
-        });
+    if(typeof isPublic === "boolean"){
+        updated.isPublic = isPublic;
     }
+    const note = await prisma.notes.update({
+        where: {id: target},
+        data: updated
+    });
+    return res.status(200).json({
+        success: true,
+        message: `Note Updated`,
+        data: note
+    });
 });
 router.delete("/:id", async(req, res) => {
     const target = Number(req.params.id);
@@ -114,22 +142,31 @@ router.delete("/:id", async(req, res) => {
             message: "Invalid ID"
         });
     }
-    try {
-        const note = await prisma.notes.delete({
-            where: {id: target}
-        });
-        return res.status(200).json({
-            success: true,
-            message: `Following Note Deleted .... `,
-            data: note
-        });
-    } catch (err) {
+    const existing = await prisma.notes.findUnique({
+        where: {id: target}
+    });
+    if(!existing){
         return res.status(404).json({
             success: false,
-            message: "Note Corresponding To Given Id Not Found !~! ",
+            message: "Notes Corresponding To Given Id Not Found",
             data: []
         });
     }
+    if(existing.userId !== req.user.userId  &&  req.user.role != "admin"){
+        return res.status(404).json({
+            success: false,
+            message: "Notes Corresponding To Given Id not Found OR You're Not Allowed To Perform This Action",
+            data: []
+        });
+    }
+    const note = await prisma.notes.delete({
+        where: {id: target}
+    });
+    return res.status(200).json({
+        success: true,
+        message: `Following Note Deleted .... `,
+        data: note
+    });
 });
 
 export default router;
