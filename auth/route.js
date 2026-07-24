@@ -2,13 +2,13 @@ import express from "express"
 import bcrypt from "bcrypt"
 import { prisma } from "../prisma.js";
 import jwt from "jsonwebtoken";
-import { authMiddleware } from "../middleware/auth.js";
+import { authMiddleware } from "../middleware/verifyToken.js";
 
 const router = express.Router();
 
 function generateAccessToken(user){
     return jwt.sign(
-        {userId: user.id, username: user.username},
+        {userId: user.id, username: user.username, role: user.role},
         process.env.JWT_ACCESS_SECRET,
         { expiresIn: "15m" }
     );

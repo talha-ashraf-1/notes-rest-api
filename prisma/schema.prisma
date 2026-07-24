@@ -16,6 +16,9 @@ model notes{
   id Int @id @default(autoincrement())
   title String
   content String
+  userId Int
+  isPublic Boolean @default(false)
+  user user @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model user{
@@ -25,4 +28,6 @@ model user{
   email String? @unique
   refreshToken String?
   createdAt DateTime @default(now())
+  role String @default("user")
+  notes notes[]
 }
