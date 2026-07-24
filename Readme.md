@@ -1,27 +1,20 @@
 # 📝 Notes REST API
 
-A simple RESTful API for managing notes, built with **Node.js**, **Express**, and **Prisma ORM** connected to a **Neon Postgres** database. Supports full CRUD (Create, Read, Update, Delete) with persistent storage.
+A simple RESTful API for managing notes, built with **Node.js**, **Express**, and **Prisma ORM**, connected to a **Neon Postgres** database. Supports full CRUD, JWT authentication, ownership, roles, and note visibility.
 
 ## Features
 
-- 📋 Get all notes
-- 🔍 Get a single note by ID
-- ➕ Create a new note
-- ✏️ Update an existing note (partial updates supported)
-- 🗑️ Delete a note
-- ✅ Input validation (missing fields, invalid IDs)
-- 🔁 Consistent JSON response shape across every endpoint
-- 🚫 404 handler for unknown routes
-- 🗄️ Persistent storage via Prisma + Neon Postgres (serverless)
-- 🔐 User signup with bcrypt password hashing
-- 🔑 JWT-based login (via username or email)
-- 🔄 Refresh token rotation (access token 15m, refresh token 7d)
-- 🛡️ Auth middleware protecting all /notes routes
-- 🚪 Logout invalidates the stored refresh token
+- 🔐 Signup & login with bcrypt password hashing
+- 🔑 JWT access + refresh tokens, with refresh token rotation
+- 🛡️ Auth middleware protecting all `/notes` routes
+- 👤 Notes are owned by the user who creates them
+- 🛠️ Role-based access — admins can manage any note
+- 🌍 Notes can be public (visible to everyone) or private (owner + admin only)
+- ✅ Input validation, consistent JSON response shape, 404 handler
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/) v18 or higher
+- [Node.js](https://nodejs.org/) v18+
 - npm
 - A [Neon](https://neon.tech) Postgres database (free tier works fine)
 
@@ -33,15 +26,9 @@ cd notes-rest-api
 npm install
 ```
 
-### Environment setup
+Create a `.env` file with your Neon connection string (use the **direct**, non-pooler URL for migrations).
 
-Create a `.env` file in the project root with your Neon connection string:
-
-> Use the **direct** (non-pooler) connection string — required for running migrations.
-
-### Database setup
-
-Generate the Prisma Client and run migrations:
+Then set up the database:
 
 ```bash
 npx prisma generate
@@ -50,15 +37,11 @@ npx prisma migrate dev
 
 ## Usage
 
-Start the server:
-
 ```bash
 npx tsx index.js
 ```
 
-
-The server runs on:
-http://localhost:3000/
+Runs on `http://localhost:3000`
 
 ## Project Structure
 
@@ -66,11 +49,11 @@ http://localhost:3000/
 notes-rest-api/
 ├── index.js
 ├── auth/
-    ├── route.js
+│   └── route.js
 ├── middleware/
-    ├── auth.js
+│   ├── verifyToken.js
+│   └── roleBasedAccess.js
 ├── prisma.js
-├── prisma.config.ts
 ├── prisma/
 │   ├── schema.prisma
 │   └── migrations/
@@ -87,186 +70,40 @@ All responses follow this shape:
 {
   "success": true,
   "message": "Description of what happened",
-  "data": { }
+  "data": {}
 }
 ```
 
-> ⚠️ All `/notes` routes require `Authorization: Bearer <accessToken>` — requests without a valid token return `401`.
+> All `/notes` routes require `Authorization: Bearer <accessToken>`.
 
-### Get all notes
+### Auth
 
-GET /notes
+| Route | Method | Notes |
+|---|---|---|
+| `/auth/signUp` | POST | `username`, `email`, `password` |
+| `/auth/login` | POST | login with `username` or `email` + `password` |
+| `/auth/refresh` | POST | rotates access + refresh tokens |
+| `/auth/logout` | POST | invalidates stored refresh token |
 
-**Response — 200**
-```json
-{
-  "success": true,
-  "message": "Here are all Notes",
-  "data": [
-    { "id": 1, "title": "9Th Dimention", "content": "..." },
-    { "id": 2, "title": "7Th Dimention", "content": "..." }
-  ]
-}
-```
+### Notes
 
-### Get a single note
-GET /notes/:id
+| Route | Method | Access |
+|---|---|---|
+| `/notes` | GET | your notes + everyone's public notes |
+| `/notes/all` | GET | admin only — every note |
+| `/notes/:id` | GET | owner, admin, or if the note is public |
+| `/notes` | POST | any logged-in user (optional `isPublic`) |
+| `/notes/:id` | PUT | owner or admin |
+| `/notes/:id` | DELETE | owner or admin |
 
-| Response | Status |
-|---|---|
-| Note found | `200` |
-| Invalid (non-numeric) ID | `400` |
-| No note with that ID | `404` |
-
-### Create a note
-POST /notes
-
-**Body**
-```json
-{
-  "title": "My Note",
-  "content": "Note content here"
-}
-```
-
-| Response | Status |
-|---|---|
-| Note created | `201` |
-| Missing `title` or `content` | `400` |
-
-### Update a note
-PUT /notes/:id
-
-**Body** *(either field is optional — only provided fields are updated)*
-```json
-{
-  "title": "Updated title",
-  "content": "Updated content"
-}
-```
-
-| Response | Status |
-|---|---|
-| Note updated | `200` |
-| Invalid ID | `400` |
-| No note with that ID | `404` |
-
-### Delete a note
-DELETE /notes/:id
-
-| Response | Status |
-|---|---|
-| Note deleted (returns the deleted note) | `200` |
-| Invalid ID | `400` |
-| No note with that ID | `404` |
-
-## Example (curl)
-
-```bash
-# Get all notes
-curl http://localhost:3000/notes -H "Authorization: Bearer YOUR_ACCESS_TOKEN" | jq
-
-# Get a single note
-curl http://localhost:3000/notes/1 -H "Authorization: Bearer YOUR_ACCESS_TOKEN" | jq
-
-# Create a note
-curl -X POST http://localhost:3000/notes -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
-  -H "Content-Type: application/json"
-  -d '{"title":"Groceries","content":"Milk, eggs"}' | jq
-
-# Update a note
-curl -X PUT http://localhost:3000/notes/1 -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
-  -H "Content-Type: application/json" 
-  -d '{"title":"Updated title"}' | jq
-
-# Delete a note
-curl -X DELETE http://localhost:3000/notes/1 -H "Authorization: Bearer YOUR_ACCESS_TOKEN" | jq
-```
-
-### Sign up
-
-POST /auth/signUp
-
-**Body**
-```json
-{
-  "username": "talha",
-  "email": "talha@example.com",
-  "password": "yourpassword"
-}
-```
-
-| Response | Status |
-|---|---|
-| User created | `201` |
-| Missing `username`, `email`, or `password` | `400` |
-| Username or email already exists | `409` |
-
-### Login
-
-POST /auth/login
-
-**Body** *(login with either `username` or `email`, plus `password`)*
-```json
-{
-  "username": "talha",
-  "password": "yourpassword"
-}
-```
-
-**Response — 200**
-```json
-{
-  "success": true,
-  "message": "Login SuccessFull",
-  "data": {
-    "accessToken": "...",
-    "refreshToken": "..."
-  }
-}
-```
-
-| Response | Status |
-|---|---|
-| Login successful, returns access + refresh tokens | `200` |
-| Missing username/email or password | `400` |
-| Invalid credentials | `401` |
-
-### Refresh token
-
-POST /auth/refresh
-
-**Body**
-```json
-{ "refreshToken": "your_refresh_token" }
-```
-
-| Response | Status |
-|---|---|
-| New access + refresh token pair issued | `200` |
-| Missing refresh token | `401` |
-| Invalid, expired, or already-rotated refresh token | `403` |
-
-### Logout
-
-POST /auth/logout
-
-| Response | Status |
-|---|---|
-| Logged out, refresh token nulled in DB | `200` |
-
-## Notes
-
-- Data is stored persistently in a **Neon Postgres** database via **Prisma ORM**.
-- Uses Prisma's `driver adapter` pattern (`@prisma/adapter-pg`) for connecting to Postgres.
-- Built with plain JavaScript, run through `tsx` to resolve the TypeScript-generated Prisma Client.
+Notes are **private by default**. Set `isPublic: true` on create or update to let anyone view them — write access always stays limited to the owner or an admin.
 
 ## Built With
 
 - [Node.js](https://nodejs.org/)
 - [Express](https://expressjs.com/)
 - [Prisma ORM](https://www.prisma.io/)
-- [Neon](https://neon.tech) (Serverless Postgres)
+- [Neon](https://neon.tech)
 
 ## Author
 
@@ -275,4 +112,4 @@ POST /auth/logout
 
 ## License
 
-This project is open source and available under the [MIT License](LICENSE).
+MIT
