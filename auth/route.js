@@ -2,6 +2,8 @@ import express from "express"
 import bcrypt from "bcrypt"
 import { prisma } from "../prisma.js";
 import jwt from "jsonwebtoken";
+import { validate } from "../middleware/validate.js";
+import { signUpSchema, loginSchema, refreshSchema } from "../schemas/auth.schema.js";
 import { authMiddleware } from "../middleware/verifyToken.js";
 
 const router = express.Router();
@@ -22,16 +24,8 @@ function generateRefreshToken(user){
     );
 }
 
-
-router.post("/signUp", async(req, res) => {
+router.post("/signUp", validate(signUpSchema), async(req, res) => {
     const {username, email, password} = req.body;
-    if(!username || !email || !password){
-        return res.status(400).json({
-            success: false,
-            message: "UserName, Email and Password are required",
-            data: []
-        });
-    }
     const isUsernameValid = await prisma.user.findUnique({
         where: {username: username}
     });
@@ -72,21 +66,8 @@ router.post("/signUp", async(req, res) => {
     }
 });
 
-router.post("/login", async(req, res) => {
+router.post("/login", validate(loginSchema), async(req, res) => {
     const {username, password, email} = req.body;
-    if(!username && !email){
-        return res.status(400).json({      // 400 represent Bad Request( Missing Parameters)
-            success: false,
-            message: "UserName Or Email Required",
-            data: []
-        });
-    } if(!password){
-        return res.status(400).json({
-            success: false,
-            message: "Password Required",
-            data: []
-        });
-    }
     const user = await prisma.user.findFirst({
         where: {
             OR: [ {username}, {email} ]
@@ -123,15 +104,8 @@ router.post("/login", async(req, res) => {
     });
 });
 
-router.post("/refresh", async(req, res) => {
+router.post("/refresh", validate(refreshSchema), async(req, res) => {
     const {refreshToken} = req.body;
-    if(!refreshToken){
-        return res.status(401).json({
-            success: false,
-            message: "Refresh Token Required",
-            data: []
-        });
-    }
     let decode;
     try {
         decode = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
