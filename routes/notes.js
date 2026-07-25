@@ -1,5 +1,8 @@
+import {z as zod} from "zod";
 import express from "express";
 import { prisma } from "../prisma.js";
+import { validate } from "../middleware/validate.js";
+import { createNoteSchema, updateNoteSchema, idParamSchema } from "../schemas/note.schema.js";
 import { roleBasedAccess } from "../middleware/roleBasedAccess.js";
 
 const router = express.Router();
@@ -36,15 +39,8 @@ router.get("/all", roleBasedAccess("admin"), async(req, res) => {
         data: notes
     });
 });
-router.get("/:id", async(req, res) => {
-    const Id = Number(req.params.id);
-    if(isNaN(Id)){
-        return res.status(400).json({
-            success: false,
-            message: "Invalid ID",
-            data: []
-        });
-    }
+router.get("/:id", validate(idParamSchema, "params"), async(req, res) => {
+    const Id = req.params.id;
     const note = await prisma.notes.findUnique({
         where: {id: Id}
     });
@@ -63,28 +59,14 @@ router.get("/:id", async(req, res) => {
         data: note
     });
 });
-router.post("/", async(req, res) => {
+router.post("/", validate(createNoteSchema), async(req, res) => {
     const {title, content, isPublic} = req.body;
-    if(!title){
-        return res.status(400).json({
-            success: false,
-            message: `Title Is Missing !~!`,
-            data: []
-        });
-    }
-    if(!content){
-        return res.status(400).json({
-            success: false,
-            message: `Content Is Missing !~!`,
-            data: []
-        });
-    }
     const newNote = await prisma.notes.create({
         data: {
             title, 
             content, 
             userId: req.user.userId,
-            isPublic: typeof isPublic === "boolean" ? isPublic: false
+            isPublic
         }
     });
     return res.status(201).json({
@@ -93,14 +75,8 @@ router.post("/", async(req, res) => {
         data: newNote
     });
 });
-router.put("/:id", async(req, res) => {
-    const target = Number(req.params.id);
-    if (isNaN(target)) {
-        return res.status(400).json({
-            success: false,
-            message: "Invalid ID"
-        });
-    }
+router.put("/:id", validate(idParamSchema, "params"), validate(updateNoteSchema), async(req, res) => {
+    const target = req.params.id;
     const existing = await prisma.notes.findUnique({
         where: {id: target}
     });
@@ -134,14 +110,8 @@ router.put("/:id", async(req, res) => {
         data: note
     });
 });
-router.delete("/:id", async(req, res) => {
-    const target = Number(req.params.id);
-    if (isNaN(target)) {
-        return res.status(400).json({
-            success: false,
-            message: "Invalid ID"
-        });
-    }
+router.delete("/:id", validate(idParamSchema, "params"), async(req, res) => {
+    const target = req.params.id;
     const existing = await prisma.notes.findUnique({
         where: {id: target}
     });
