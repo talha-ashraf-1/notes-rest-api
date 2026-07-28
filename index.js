@@ -3,6 +3,7 @@ import cors from "cors";
 import rateLimit from "express-rate-limit";
 import notesRoute from "./routes/notes.js";
 import authRoutes from "./auth/route.js";
+import { errorHandler } from "./middleware/errorHandler.js";
 import { authMiddleware } from "./middleware/verifyToken.js";
 import { prisma } from "./prisma.js";
 
@@ -51,6 +52,8 @@ app.use((req, res) => {
         message: "Route Not Found"
     });
 });
-app.listen(3000, () => {
-    console.log("Server Listening at port 3000");
+app.use(errorHandler);
+const port = process.env.PORT || 3000;
+app.listen(port, () => {
+    console.log(`Server Listening at port : ${port}`);
 });

@@ -2,12 +2,13 @@ import {z as zod} from "zod";
 import express from "express";
 import { prisma } from "../prisma.js";
 import { validate } from "../middleware/validate.js";
+import { asyncHandler } from "../middleware/asyncHandler.js";
 import { createNoteSchema, updateNoteSchema, idParamSchema } from "../schemas/note.schema.js";
 import { roleBasedAccess } from "../middleware/roleBasedAccess.js";
 
 const router = express.Router();
 
-router.get("/", async(req, res) => {
+router.get("/", asyncHandler(async(req, res) => {
     const notes = await prisma.notes.findMany({
         where: {
             OR: [
@@ -30,16 +31,16 @@ router.get("/", async(req, res) => {
             data: notes
         });
     }
-});
-router.get("/all", roleBasedAccess("admin"), async(req, res) => {
+}));
+router.get("/all", roleBasedAccess("admin"), asyncHandler(async(req, res) => {
     const notes = await prisma.notes.findMany({ orderBy: {id: "asc"} });
     return res.status(200).json({
         success: true,
         message: "All notes (admin)",
         data: notes
     });
-});
-router.get("/:id", validate(idParamSchema, "params"), async(req, res) => {
+}));
+router.get("/:id", validate(idParamSchema, "params"), asyncHandler(async(req, res) => {
     const Id = req.params.id;
     const note = await prisma.notes.findUnique({
         where: {id: Id}
@@ -58,8 +59,8 @@ router.get("/:id", validate(idParamSchema, "params"), async(req, res) => {
         message: `Here is note corresponding to given ID`,
         data: note
     });
-});
-router.post("/", validate(createNoteSchema), async(req, res) => {
+}));
+router.post("/", validate(createNoteSchema), asyncHandler(async(req, res) => {
     const {title, content, isPublic} = req.body;
     const newNote = await prisma.notes.create({
         data: {
@@ -74,8 +75,8 @@ router.post("/", validate(createNoteSchema), async(req, res) => {
         message: `Note created with ID ${newNote.id}`,
         data: newNote
     });
-});
-router.put("/:id", validate(idParamSchema, "params"), validate(updateNoteSchema), async(req, res) => {
+}));
+router.put("/:id", validate(idParamSchema, "params"), validate(updateNoteSchema), asyncHandler(async(req, res) => {
     const target = req.params.id;
     const existing = await prisma.notes.findUnique({
         where: {id: target}
@@ -109,8 +110,8 @@ router.put("/:id", validate(idParamSchema, "params"), validate(updateNoteSchema)
         message: `Note Updated`,
         data: note
     });
-});
-router.delete("/:id", validate(idParamSchema, "params"), async(req, res) => {
+}));
+router.delete("/:id", validate(idParamSchema, "params"), asyncHandler(async(req, res) => {
     const target = req.params.id;
     const existing = await prisma.notes.findUnique({
         where: {id: target}
@@ -137,6 +138,6 @@ router.delete("/:id", validate(idParamSchema, "params"), async(req, res) => {
         message: `Following Note Deleted .... `,
         data: note
     });
-});
+}));
 
 export default router;
